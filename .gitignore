@@ -1,3 +1,11 @@
 .DS_Store
 Thumbs.db
 *.log
+*.db
+backups/
+.env
+__pycache__/
+*.pyc
+dist/
+build/
+*.spec
