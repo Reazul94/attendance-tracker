@@ -21,6 +21,7 @@ from app.logic import (
     compute_overall_kpis,
     format_12h,
     format_num,
+    get_dhaka_now,
     get_dhaka_now_hhmm,
     get_dhaka_today,
     month_year_label,
@@ -387,14 +388,28 @@ def index_page() -> None:
         with ui.row().classes("items-center gap-2"):
             ui.button(icon="menu", on_click=lambda: drawer.toggle()).props("flat round color=white")
             ui.label(t("app_name", settings.lang)).classes("text-lg font-bold tracking-tight")
-            ui.label(f"• {format_num(get_dhaka_today(), settings.bangla_digits)}").classes("text-xs opacity-90 hidden sm:inline tabular-nums")
 
-        with ui.row().classes("items-center gap-2"):
+        with ui.row().classes("items-center gap-2 flex-wrap"):
+            header_clock = ui.label("").classes("text-xs font-semibold bg-white/15 px-2.5 py-1 rounded-lg tabular-nums")
             ui.button(t("nav_qr", settings.lang), icon="qr_code_2", on_click=lambda: qr_controller.open_dialog(db.get_settings())).props("flat color=white dense")
             ui.button("English" if settings.lang == "bn" else "বাংলা", on_click=toggle_language).props("outline color=white dense")
             ui.button(icon="dark_mode", on_click=toggle_theme).props("flat round color=white dense")
 
+    def _update_header_clock() -> None:
+        s_cur = db.get_settings()
+        dt_str = get_dhaka_now().strftime("%a, %d %b %Y • %I:%M:%S %p")
+        header_clock.set_text(format_num(dt_str, s_cur.bangla_digits))
+
+    _update_header_clock()
+    ui.timer(1.0, _update_header_clock)
+
     with ui.left_drawer(value=True).classes("bg-slate-50 dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 p-2") as drawer:
+        def _nav_click(k: str) -> None:
+            page_state.update({"tab": k})
+            refresh_current()
+            ui.run_javascript("if (window.innerWidth < 1024) { const d = document.querySelector('.q-drawer'); }")
+            drawer.run_method("hide") if False else None
+
         nav_items = [
             ("dashboard", "dashboard", t("nav_dashboard", settings.lang)),
             ("daily", "calendar_month", t("nav_daily", settings.lang)),
@@ -404,15 +419,31 @@ def index_page() -> None:
             ("settings", "settings", t("nav_settings", settings.lang)),
         ]
         for key, icon, label in nav_items:
+            def make_handler(k: str):
+                async def handler() -> None:
+                    page_state.update({"tab": k})
+                    refresh_current()
+                    is_mobile = await ui.run_javascript("window.innerWidth < 1024")
+                    if is_mobile:
+                        drawer.hide()
+                return handler
+
             ui.button(
                 label,
                 icon=icon,
-                on_click=lambda _, k=key: (page_state.update({"tab": k}), refresh_current()),
+                on_click=make_handler(key),
             ).props("flat align=left color=teal").classes("w-full justify-start mb-1")
+
+        async def _qr_nav() -> None:
+            is_mobile = await ui.run_javascript("window.innerWidth < 1024")
+            if is_mobile:
+                drawer.hide()
+            qr_controller.open_dialog(db.get_settings())
+
         ui.button(
             t("nav_qr", settings.lang),
             icon="qr_code_2",
-            on_click=lambda: qr_controller.open_dialog(db.get_settings()),
+            on_click=_qr_nav,
         ).props("flat align=left color=teal").classes("w-full justify-start mb-1")
 
     # Keyboard shortcuts

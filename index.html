@@ -329,6 +329,7 @@
         </div>
       </div>
       <div class="header-actions">
+        <span id="hdr-clock" class="hdr-btn tabular" style="cursor:default;background:rgba(255,255,255,0.16);border-color:rgba(255,255,255,0.25);"></span>
         <button class="hdr-btn" id="btn-qr-top" data-i18n="navQr">QR Check-In</button>
         <button class="hdr-btn" id="btn-lang">বাংলা</button>
         <button class="hdr-btn" id="btn-theme">Dark Mode</button>
@@ -709,6 +710,33 @@
           <a class="btn btn-sm" id="btn-qr-test" href="#">Test Link</a>
         </div>
         <button class="btn btn-primary btn-sm" id="btn-close-qr">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Round Analog Clock Time Picker Modal -->
+  <div class="modal-backdrop" id="modal-clock" role="dialog" aria-modal="true">
+    <div class="modal" style="max-width:340px;padding:1rem;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.65rem;">
+        <span id="clock-modal-title" style="font-size:0.85rem;font-weight:700;color:var(--text-muted);">Select Time</span>
+        <button type="button" class="btn btn-xs" id="btn-clock-cancel">&times;</button>
+      </div>
+      <div style="background:var(--teal);color:#fff;border-radius:12px;padding:0.75rem 1rem;display:flex;align-items:center;justify-content:center;gap:0.4rem;margin-bottom:0.9rem;">
+        <button type="button" id="clk-disp-hr" style="background:rgba(255,255,255,0.22);border:none;color:#fff;font-size:2rem;font-weight:700;border-radius:8px;padding:0.15rem 0.5rem;cursor:pointer;" class="tabular">09</button>
+        <span style="font-size:2rem;font-weight:700;">:</span>
+        <button type="button" id="clk-disp-min" style="background:transparent;border:none;color:rgba(255,255,255,0.75);font-size:2rem;font-weight:700;border-radius:8px;padding:0.15rem 0.5rem;cursor:pointer;" class="tabular">00</button>
+        <div style="display:flex;flex-direction:column;gap:0.2rem;margin-left:0.5rem;">
+          <button type="button" class="clk-ap-btn" data-ampm="AM" style="border:none;border-radius:6px;padding:0.15rem 0.45rem;font-size:0.75rem;font-weight:700;cursor:pointer;background:#fff;color:#0f766e;">AM</button>
+          <button type="button" class="clk-ap-btn" data-ampm="PM" style="border:none;border-radius:6px;padding:0.15rem 0.45rem;font-size:0.75rem;font-weight:700;cursor:pointer;background:rgba(255,255,255,0.2);color:#fff;">PM</button>
+        </div>
+      </div>
+      <div id="clk-face" style="position:relative;width:240px;height:240px;margin:0 auto 0.85rem;border-radius:50%;background:var(--bg-subtle);border:1px solid var(--border-strong);user-select:none;touch-action:none;">
+        <svg id="clk-hand-svg" viewBox="0 0 240 240" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></svg>
+        <div id="clk-numbers" style="position:absolute;inset:0;"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <button class="btn btn-sm" id="btn-clock-now">Now</button>
+        <span id="clk-hint" style="font-size:0.74rem;color:var(--text-soft);">Tap hour, then minute</span>
       </div>
     </div>
   </div>
@@ -1732,11 +1760,7 @@
           if (action === "now") stampNow(date, field);
           else if (action === "clear-time") updateEntry(date, { [field]: "" }, "Cleared time");
           else if (action === "open-time") {
-            const ex = state.entries[date]?.[field] || "", inp = document.createElement("input");
-            inp.type = "time"; inp.className = "input tabular"; inp.value = ex; btn.replaceWith(inp); inp.focus();
-            if (inp.showPicker) try { inp.showPicker(); } catch {}
-            const commit = () => { if (inp.value !== ex) updateEntry(date, { [field]: inp.value }); else renderDailyLog(computeAllRows()); };
-            inp.addEventListener("change", commit, { once: true }); inp.addEventListener("blur", commit, { once: true });
+            openClockModal(date, field, state.entries[date]?.[field] || "");
           }
         });
         dailyPanel.addEventListener("change", (e) => {
@@ -1840,8 +1864,8 @@
         });
       }
 
-      const APP_VERSION_CODE = 3;
-      const APP_VERSION_NAME = "2.0.2";
+      const APP_VERSION_CODE = 4;
+      const APP_VERSION_NAME = "2.0.3";
       const UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/Reazul94/attendance-tracker/main/version.json";
       const SYNC_KEY = "bd_attendx_sync_v1";
       const SYNC_FILENAME = "attendx-sync.json";
@@ -2020,6 +2044,135 @@
         document.getElementById("update-banner").style.display = "none";
       });
       document.getElementById("btn-check-updates").addEventListener("click", () => checkForUpdates(true));
+
+      let clockCtx = { date: "", field: "" };
+      (function initClockModal() {
+        const modal = document.getElementById("modal-clock");
+        const dispHr = document.getElementById("clk-disp-hr");
+        const dispMin = document.getElementById("clk-disp-min");
+        const face = document.getElementById("clk-face");
+        const handSvg = document.getElementById("clk-hand-svg");
+        const numsWrap = document.getElementById("clk-numbers");
+        const hintEl = document.getElementById("clk-hint");
+
+        let clk = { h12: 9, m: 0, ap: "AM", mode: "hour" };
+
+        function to24HHMM() {
+          let h = clk.h12;
+          if (clk.ap === "PM" && h < 12) h += 12;
+          if (clk.ap === "AM" && h === 12) h = 0;
+          return `${String(h).padStart(2, "0")}:${String(clk.m).padStart(2, "0")}`;
+        }
+
+        function commitAndClose() {
+          modal.classList.remove("open");
+          if (clockCtx.date && clockCtx.field) updateEntry(clockCtx.date, { [clockCtx.field]: to24HHMM() });
+        }
+
+        function renderFace() {
+          dispHr.textContent = String(clk.h12).padStart(2, "0");
+          dispMin.textContent = String(clk.m).padStart(2, "0");
+          dispHr.style.background = clk.mode === "hour" ? "rgba(255,255,255,0.26)" : "transparent";
+          dispHr.style.color = clk.mode === "hour" ? "#fff" : "rgba(255,255,255,0.72)";
+          dispMin.style.background = clk.mode === "min" ? "rgba(255,255,255,0.26)" : "transparent";
+          dispMin.style.color = clk.mode === "min" ? "#fff" : "rgba(255,255,255,0.72)";
+          hintEl.textContent = clk.mode === "hour" ? "Tap hour" : "Tap minute to save";
+
+          document.querySelectorAll(".clk-ap-btn").forEach(b => {
+            const act = b.dataset.ampm === clk.ap;
+            b.style.background = act ? "#fff" : "rgba(255,255,255,0.2)";
+            b.style.color = act ? "#0f766e" : "#fff";
+          });
+
+          const cx = 120, cy = 120, r = 92;
+          const angleDeg = clk.mode === "hour" ? (clk.h12 % 12) * 30 : clk.m * 6;
+          const rad = (angleDeg - 90) * (Math.PI / 180);
+          const hx = cx + r * Math.cos(rad), hy = cy + r * Math.sin(rad);
+
+          handSvg.innerHTML = `
+            <line x1="${cx}" y1="${cy}" x2="${hx.toFixed(1)}" y2="${hy.toFixed(1)}" stroke="#0f766e" stroke-width="2.5"/>
+            <circle cx="${cx}" cy="${cy}" r="4.5" fill="#0f766e"/>
+            <circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="17" fill="#0f766e" opacity="0.22"/>
+          `;
+
+          const items = clk.mode === "hour"
+            ? [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+            : [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+
+          numsWrap.innerHTML = items.map((val, idx) => {
+            const a = (idx * 30 - 90) * (Math.PI / 180);
+            const x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
+            const isSel = clk.mode === "hour" ? val === clk.h12 : val === clk.m;
+            const lbl = clk.mode === "hour" ? String(val) : String(val).padStart(2, "0");
+            return `<button type="button" data-clk-val="${val}" style="position:absolute;left:${(x - 17).toFixed(1)}px;top:${(y - 17).toFixed(1)}px;width:34px;height:34px;border-radius:50%;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;background:${isSel ? "#0f766e" : "transparent"};color:${isSel ? "#fff" : "var(--text)"};">${lbl}</button>`;
+          }).join("");
+        }
+
+        face.addEventListener("click", (e) => {
+          const btn = e.target.closest("[data-clk-val]");
+          let val;
+          if (btn) {
+            val = Number(btn.dataset.clkVal);
+          } else {
+            const rect = face.getBoundingClientRect();
+            const dx = e.clientX - (rect.left + rect.width / 2);
+            const dy = e.clientY - (rect.top + rect.height / 2);
+            let deg = Math.atan2(dy, dx) * (180 / Math.PI) + 90;
+            if (deg < 0) deg += 360;
+            if (clk.mode === "hour") {
+              val = Math.round(deg / 30) % 12;
+              if (val === 0) val = 12;
+            } else {
+              val = Math.round(deg / 6) % 60;
+            }
+          }
+          if (clk.mode === "hour") {
+            clk.h12 = val;
+            clk.mode = "min";
+            renderFace();
+          } else {
+            clk.m = val;
+            renderFace();
+            setTimeout(commitAndClose, 120);
+          }
+        });
+
+        dispHr.addEventListener("click", () => { clk.mode = "hour"; renderFace(); });
+        dispMin.addEventListener("click", () => { clk.mode = "min"; renderFace(); });
+        document.querySelectorAll(".clk-ap-btn").forEach(b => b.addEventListener("click", () => { clk.ap = b.dataset.ampm; renderFace(); }));
+        document.getElementById("btn-clock-now").addEventListener("click", () => {
+          const [h24, mm] = getDhakaNowHHMM().split(":").map(Number);
+          clk.ap = h24 >= 12 ? "PM" : "AM";
+          clk.h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+          clk.m = mm;
+          commitAndClose();
+        });
+        document.getElementById("btn-clock-cancel").addEventListener("click", () => modal.classList.remove("open"));
+        modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.remove("open"); });
+
+        window.openClockModal = (date, field, cur) => {
+          clockCtx = { date, field };
+          const [h24, mm] = (cur || (field === "entry" ? state.config.standardEntry : state.config.standardOut)).split(":").map(Number);
+          clk = { h12: h24 % 12 === 0 ? 12 : h24 % 12, m: mm, ap: h24 >= 12 ? "PM" : "AM", mode: "hour" };
+          document.getElementById("clock-modal-title").textContent = `${date} — ${field === "entry" ? t("colEntry") : t("colOut")}`;
+          renderFace();
+          modal.classList.add("open");
+        };
+      })();
+
+      function updateHeaderClock() {
+        const el = document.getElementById("hdr-clock");
+        if (!el) return;
+        try {
+          const s = new Intl.DateTimeFormat(state.lang === "bn" ? "bn-BD" : "en-GB", {
+            timeZone: "Asia/Dhaka", weekday: "short", day: "2-digit", month: "short", year: "numeric",
+            hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true
+          }).format(new Date());
+          el.textContent = fmtNum(s);
+        } catch { el.textContent = `${fmtNum(getDhakaToday())} ${format12Hour(getDhakaNowHHMM())}`; }
+      }
+      updateHeaderClock();
+      setInterval(updateHeaderClock, 1000);
 
       loadState();
       if (storageFailed) document.getElementById("storage-banner").classList.add("visible");

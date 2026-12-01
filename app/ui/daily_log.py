@@ -147,12 +147,19 @@ def render_daily_log(
             with dlg, ui.card().classes("p-4 items-center gap-3"):
                 ui.label(f"{ymd} — {t('col_entry' if field == 'entry_time' else 'col_out', lang)}").classes("font-bold")
                 tp = ui.time(value=current_val or "09:00")
-                with ui.row().classes("w-full justify-end gap-2"):
+
+                def on_tp_update(e) -> None:
+                    args = e.args
+                    if isinstance(args, list) and len(args) >= 2 and isinstance(args[1], dict):
+                        if args[1].get("changed") == "minute":
+                            val = args[0]
+                            dlg.close()
+                            on_update_entry(ymd, {field: val})
+
+                tp.on("update:model-value", on_tp_update)
+                with ui.row().classes("w-full justify-between gap-2"):
+                    ui.button(t("now", lang), on_click=lambda: (dlg.close(), on_update_entry(ymd, {field: get_dhaka_now_hhmm()}))).props("outline color=teal dense")
                     ui.button("Cancel", on_click=dlg.close).props("flat dense")
-                    ui.button(
-                        "Save",
-                        on_click=lambda: (dlg.close(), on_update_entry(ymd, {field: tp.value})),
-                    ).props("color=teal dense")
             dlg.open()
 
         def open_row_editor(ymd: str) -> None:

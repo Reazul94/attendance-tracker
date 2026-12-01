@@ -1,6 +1,6 @@
 {
-  "versionCode": 3,
-  "versionName": "2.0.2",
+  "versionCode": 4,
+  "versionName": "2.0.3",
   "apkUrl": "https://github.com/Reazul94/attendance-tracker/releases/latest/download/AttendX.apk",
-  "notes": "Added GitHub Secret Gist auto-sync between Mobile APK and Web."
+  "notes": "Added live Date/Time in top bar, Round Analog Clock Picker (auto-closes on minute), and mobile sidebar auto-close."
 }
