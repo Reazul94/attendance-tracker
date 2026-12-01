@@ -1,0 +1,51 @@
+name: Build Android APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android SDK 34 & Build-Tools
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Build & Sign AttendX.apk
+        run: |
+          mkdir -p mobile-app/build/gen mobile-app/build/classes mobile-app/build/dex mobile-app/assets/assets dist
+          cp index.html mobile-app/assets/index.html
+          cp assets/guide-workflow.jpg mobile-app/assets/assets/guide-workflow.jpg || true
+          BT="$ANDROID_SDK_ROOT/build-tools/34.0.0"
+          JAR="$ANDROID_SDK_ROOT/platforms/android-34/android.jar"
+          "$BT/aapt2" compile --dir mobile-app/res -o mobile-app/build/res.zip
+          "$BT/aapt2" link mobile-app/build/res.zip -I "$JAR" --manifest mobile-app/AndroidManifest.xml --java mobile-app/build/gen -A mobile-app/assets -o mobile-app/build/unsigned.apk --auto-add-overlay
+          javac --release 11 -classpath "$JAR" -d mobile-app/build/classes mobile-app/src/com/reazul94/attendx/MainActivity.java mobile-app/build/gen/com/reazul94/attendx/R.java
+          "$BT/d8" --lib "$JAR" --output mobile-app/build/dex $(find mobile-app/build/classes -name '*.class')
+          cp mobile-app/build/unsigned.apk mobile-app/build/with_dex.apk
+          jar uf mobile-app/build/with_dex.apk -C mobile-app/build/dex classes.dex
+          "$BT/zipalign" -p -f 4 mobile-app/build/with_dex.apk mobile-app/build/aligned.apk
+          keytool -genkeypair -v -keystore mobile-app/attendx.keystore -alias attendx -keyalg RSA -keysize 2048 -validity 10000 -storepass attendx123 -keypass attendx123 -dname "CN=AttendX, O=Reazul94, C=BD"
+          "$BT/apksigner" sign --ks mobile-app/attendx.keystore --ks-key-alias attendx --ks-pass pass:attendx123 --key-pass pass:attendx123 --out dist/AttendX.apk mobile-app/build/aligned.apk
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AttendX-APK
+          path: dist/AttendX.apk
+      - name: Attach APK to Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/AttendX.apk

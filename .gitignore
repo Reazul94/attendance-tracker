@@ -9,3 +9,6 @@ __pycache__/
 dist/
 build/
 *.spec
+mobile-app/build/
+mobile-app/assets/
+*.keystore
