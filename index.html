@@ -378,6 +378,16 @@
       <div id="storage-banner" class="storage-banner" role="alert">
         <strong>Storage Warning:</strong> LocalStorage is unavailable or blocked. Changes are kept in memory for this session only — export JSON to save a backup.
       </div>
+      <div id="update-banner" class="card" style="display:none;border-left:4px solid var(--teal);background:linear-gradient(135deg,var(--teal-soft),var(--bg-elevated) 60%);align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.75rem;">
+        <div>
+          <strong id="update-title" style="color:var(--teal);">Update Available!</strong>
+          <div id="update-notes" style="font-size:0.82rem;color:var(--text-muted);margin-top:0.15rem;"></div>
+        </div>
+        <div style="display:flex;gap:0.5rem;">
+          <button class="btn btn-primary btn-sm" id="btn-do-update">Update Now</button>
+          <button class="btn btn-sm" id="btn-dismiss-update">Later</button>
+        </div>
+      </div>
 
       <!-- DASHBOARD -->
       <section id="panel-dashboard" class="tab-panel" role="tabpanel">
@@ -597,6 +607,11 @@
               </label>
               <button class="btn btn-sm btn-danger" id="btn-reset-all" data-i18n="btnReset">Reset All Data</button>
             </div>
+          </div>
+          <div class="card">
+            <h3 style="margin:0 0 0.75rem;color:var(--teal);">App Updates</h3>
+            <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 0.75rem;">Installed version: <strong id="app-ver-label" class="tabular">v2.0.1</strong></p>
+            <button class="btn btn-primary btn-sm" id="btn-check-updates">Check for Updates</button>
           </div>
         </div>
       </section>
@@ -1791,14 +1806,60 @@
         });
       }
 
+      const APP_VERSION_CODE = 2;
+      const APP_VERSION_NAME = "2.0.1";
+      const UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/Reazul94/attendance-tracker/main/version.json";
+      let pendingUpdateInfo = null;
+
+      async function checkForUpdates(manual = false) {
+        try {
+          const resp = await fetch(`${UPDATE_MANIFEST_URL}?t=${Date.now()}`, { cache: "no-store" });
+          if (!resp.ok) throw new Error("Check failed");
+          const remote = await resp.json();
+          const localCode = (window.AttendXAndroid && typeof window.AttendXAndroid.getVersionCode === "function")
+            ? Number(window.AttendXAndroid.getVersionCode())
+            : APP_VERSION_CODE;
+          if (remote && Number(remote.versionCode) > localCode) {
+            pendingUpdateInfo = remote;
+            const isBn = state.lang === "bn";
+            document.getElementById("update-title").textContent = isBn
+              ? `নতুন আপডেট পাওয়া গেছে (v${remote.versionName})`
+              : `Update Available (v${remote.versionName})`;
+            document.getElementById("update-notes").textContent = remote.notes || (isBn ? "নতুন ফিচার ও উন্নতি যুক্ত হয়েছে।" : "New improvements and fixes are ready.");
+            document.getElementById("btn-do-update").textContent = isBn ? "এখনই আপডেট করুন" : "Update Now";
+            document.getElementById("update-banner").style.display = "flex";
+          } else if (manual) {
+            showToast(state.lang === "bn" ? "আপনি সর্বশেষ সংস্করণ ব্যবহার করছেন" : "You are on the latest version");
+          }
+        } catch {
+          if (manual) showToast(state.lang === "bn" ? "ইন্টারনেট সংযোগ নেই" : "Could not check updates (offline)");
+        }
+      }
+
+      document.getElementById("btn-do-update").addEventListener("click", () => {
+        if (window.AttendXAndroid && typeof window.AttendXAndroid.downloadAndInstallApk === "function" && pendingUpdateInfo?.apkUrl) {
+          window.AttendXAndroid.downloadAndInstallApk(pendingUpdateInfo.apkUrl);
+        } else {
+          location.reload(true);
+        }
+      });
+      document.getElementById("btn-dismiss-update").addEventListener("click", () => {
+        document.getElementById("update-banner").style.display = "none";
+      });
+      document.getElementById("btn-check-updates").addEventListener("click", () => checkForUpdates(true));
+
       loadState();
       if (storageFailed) document.getElementById("storage-banner").classList.add("visible");
+      if (window.AttendXAndroid && typeof window.AttendXAndroid.getVersionName === "function") {
+        document.getElementById("app-ver-label").textContent = `v${window.AttendXAndroid.getVersionName()}`;
+      }
       applyLanguage();
       populateMonthFilter();
       syncConfigInputs();
       initEvents();
       handleQrUrlParam();
       renderAll();
+      setTimeout(() => checkForUpdates(false), 1500);
     })();
   </script>
 </body>

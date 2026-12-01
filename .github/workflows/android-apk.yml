@@ -32,7 +32,7 @@ jobs:
           JAR="$ANDROID_SDK_ROOT/platforms/android-34/android.jar"
           "$BT/aapt2" compile --dir mobile-app/res -o mobile-app/build/res.zip
           "$BT/aapt2" link mobile-app/build/res.zip -I "$JAR" --manifest mobile-app/AndroidManifest.xml --java mobile-app/build/gen -A mobile-app/assets -o mobile-app/build/unsigned.apk --auto-add-overlay
-          javac --release 11 -classpath "$JAR" -d mobile-app/build/classes mobile-app/src/com/reazul94/attendx/MainActivity.java mobile-app/build/gen/com/reazul94/attendx/R.java
+          javac --release 11 -classpath "$JAR" -d mobile-app/build/classes mobile-app/src/com/reazul94/attendx/MainActivity.java mobile-app/src/com/reazul94/attendx/ApkFileProvider.java mobile-app/build/gen/com/reazul94/attendx/R.java
           "$BT/d8" --lib "$JAR" --output mobile-app/build/dex $(find mobile-app/build/classes -name '*.class')
           cp mobile-app/build/unsigned.apk mobile-app/build/with_dex.apk
           jar uf mobile-app/build/with_dex.apk -C mobile-app/build/dex classes.dex

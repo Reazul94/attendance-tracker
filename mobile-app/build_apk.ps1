@@ -40,6 +40,7 @@ if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed" }
 # 3. Compile Java sources
 $JavaFiles = @(
     (Join-Path $AppDir "src\com\reazul94\attendx\MainActivity.java"),
+    (Join-Path $AppDir "src\com\reazul94\attendx\ApkFileProvider.java"),
     (Join-Path $OutDir "gen\com\reazul94\attendx\R.java")
 )
 & "$Jdk\bin\javac.exe" --release 11 -classpath $AndroidJar -d "$OutDir\classes" @JavaFiles
