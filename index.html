@@ -610,8 +610,38 @@
           </div>
           <div class="card">
             <h3 style="margin:0 0 0.75rem;color:var(--teal);">App Updates</h3>
-            <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 0.75rem;">Installed version: <strong id="app-ver-label" class="tabular">v2.0.1</strong></p>
+            <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 0.75rem;">Installed version: <strong id="app-ver-label" class="tabular">v2.0.2</strong></p>
             <button class="btn btn-primary btn-sm" id="btn-check-updates">Check for Updates</button>
+          </div>
+          <div class="card" style="grid-column:1 / -1;border-left:4px solid var(--teal);">
+            <h3 style="margin:0 0 0.35rem;color:var(--teal);">GitHub Cloud Auto-Sync (Mobile &harr; PC via Secret Gist)</h3>
+            <p style="font-size:0.8rem;color:var(--text-muted);margin:0 0 0.75rem;">
+              Syncs your attendance privately using a <strong>Secret GitHub Gist</strong> (not your public repo). Enter the same GitHub Token on both your phone and PC to auto-sync everywhere.
+            </p>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.65rem;margin-bottom:0.75rem;">
+              <label style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;">
+                GitHub Personal Access Token (<code>gist</code> scope)
+                <input type="password" id="sync-token" class="input" placeholder="ghp_xxxxxxxxxxxx" autocomplete="off" />
+              </label>
+              <label style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;">
+                Secret Gist ID (auto-detected if blank)
+                <input type="text" id="sync-gist-id" class="input tabular" placeholder="Auto-create or paste Gist ID" />
+              </label>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;">
+              <label class="checkbox-pill"><input type="checkbox" id="sync-auto" checked /> Auto-sync on open &amp; edit</label>
+              <button class="btn btn-primary btn-sm" id="btn-sync-save">Save &amp; Sync Now</button>
+              <button class="btn btn-sm" id="btn-sync-disconnect">Disconnect</button>
+              <span id="sync-status-lbl" class="tabular" style="font-size:0.78rem;color:var(--text-soft);margin-left:auto;">Not connected</span>
+            </div>
+            <details style="margin-top:0.65rem;font-size:0.78rem;color:var(--text-muted);">
+              <summary style="cursor:pointer;font-weight:600;color:var(--teal);">How to get a GitHub Token (30 seconds)</summary>
+              <ol style="margin:0.4rem 0 0;padding-left:1.2rem;">
+                <li>Open GitHub &rarr; <strong>Settings</strong> &rarr; <strong>Developer settings</strong> &rarr; <strong>Personal access tokens</strong> &rarr; <strong>Tokens (classic)</strong>.</li>
+                <li>Click <strong>Generate new token (classic)</strong>, check only <strong><code>gist</code></strong>, and generate.</li>
+                <li>Paste the token here on your PC and phone (your token stays in your device's LocalStorage only).</li>
+              </ol>
+            </details>
           </div>
         </div>
       </section>
@@ -831,6 +861,7 @@
       function createDefaultState() {
         return {
           schemaVersion: SCHEMA_VERSION,
+          updatedAt: "",
           theme: null,
           lang: "en",
           banglaDigits: false,
@@ -853,6 +884,7 @@
         const def = createDefaultState();
         return {
           schemaVersion: SCHEMA_VERSION,
+          updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
           theme: parsed.theme === "dark" || parsed.theme === "light" ? parsed.theme : null,
           lang: parsed.lang === "bn" ? "bn" : "en",
           banglaDigits: Boolean(parsed.banglaDigits),
@@ -877,10 +909,12 @@
         } catch { storageFailed = true; }
       }
 
-      function saveState(silent = false) {
+      function saveState(silent = false, skipSync = false) {
+        if (!skipSync) state.updatedAt = new Date().toISOString();
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
         catch { storageFailed = true; document.getElementById("storage-banner").classList.add("visible"); }
         if (!silent) showToast("Saved");
+        if (!skipSync) scheduleAutoSync();
       }
 
       function pushUndo() { undoSnapshot = JSON.stringify(state); document.getElementById("btn-undo").disabled = false; }
@@ -1806,10 +1840,149 @@
         });
       }
 
-      const APP_VERSION_CODE = 2;
-      const APP_VERSION_NAME = "2.0.1";
+      const APP_VERSION_CODE = 3;
+      const APP_VERSION_NAME = "2.0.2";
       const UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/Reazul94/attendance-tracker/main/version.json";
+      const SYNC_KEY = "bd_attendx_sync_v1";
+      const SYNC_FILENAME = "attendx-sync.json";
       let pendingUpdateInfo = null;
+      let syncTimer = null;
+      let isSyncing = false;
+
+      function getSyncCfg() {
+        try {
+          return JSON.parse(localStorage.getItem(SYNC_KEY) || "null") || { token: "", gistId: "", autoSync: true, lastSyncedAt: "" };
+        } catch { return { token: "", gistId: "", autoSync: true, lastSyncedAt: "" }; }
+      }
+
+      function setSyncCfg(cfg) {
+        try { localStorage.setItem(SYNC_KEY, JSON.stringify(cfg)); } catch {}
+        renderSyncUi();
+      }
+
+      function renderSyncUi() {
+        const cfg = getSyncCfg();
+        const tk = document.getElementById("sync-token");
+        const gi = document.getElementById("sync-gist-id");
+        const au = document.getElementById("sync-auto");
+        const lbl = document.getElementById("sync-status-lbl");
+        if (tk && !tk.value) tk.value = cfg.token || "";
+        if (gi) gi.value = cfg.gistId || "";
+        if (au) au.checked = cfg.autoSync !== false;
+        if (lbl) {
+          lbl.textContent = cfg.token
+            ? (cfg.lastSyncedAt ? `Synced: ${new Date(cfg.lastSyncedAt).toLocaleString()}` : "Connected (ready to sync)")
+            : "Not connected";
+        }
+      }
+
+      function scheduleAutoSync() {
+        const cfg = getSyncCfg();
+        if (!cfg.token || cfg.autoSync === false) return;
+        clearTimeout(syncTimer);
+        syncTimer = setTimeout(() => syncWithGitHubGist(false), 1800);
+      }
+
+      async function syncWithGitHubGist(manual = false) {
+        const cfg = getSyncCfg();
+        if (!cfg.token) {
+          if (manual) showToast("Please enter your GitHub Token first");
+          return;
+        }
+        if (isSyncing) return;
+        isSyncing = true;
+        const lbl = document.getElementById("sync-status-lbl");
+        if (lbl) lbl.textContent = "Syncing...";
+
+        const headers = {
+          "Authorization": `Bearer ${cfg.token}`,
+          "Accept": "application/vnd.github+json",
+          "Content-Type": "application/json"
+        };
+
+        try {
+          let gistId = (cfg.gistId || "").trim();
+          let remoteGist = null;
+
+          if (!gistId) {
+            const listResp = await fetch("https://api.github.com/gists?per_page=30", { headers });
+            if (!listResp.ok) throw new Error(`GitHub API ${listResp.status}`);
+            const gists = await listResp.json();
+            const found = gists.find(g => g.files && g.files[SYNC_FILENAME]);
+            if (found) gistId = found.id;
+          }
+
+          if (gistId) {
+            const getResp = await fetch(`https://api.github.com/gists/${gistId}`, { headers });
+            if (!getResp.ok) throw new Error(`Gist fetch ${getResp.status}`);
+            remoteGist = await getResp.json();
+          }
+
+          const remoteContent = remoteGist?.files?.[SYNC_FILENAME]?.content;
+          if (remoteContent) {
+            const remoteState = JSON.parse(remoteContent);
+            const rTime = remoteState.updatedAt ? Date.parse(remoteState.updatedAt) : 0;
+            const lTime = state.updatedAt ? Date.parse(state.updatedAt) : 0;
+
+            if (rTime > lTime) {
+              state = mergeStateWithDefaults(remoteState);
+              saveState(true, true);
+              syncConfigInputs();
+              applyLanguage();
+              renderAll();
+              if (manual) showToast("Pulled latest data from GitHub Cloud");
+            } else if (lTime > rTime) {
+              await pushGist(gistId, headers);
+              if (manual) showToast("Pushed local data to GitHub Cloud");
+            } else if (manual) {
+              showToast("Already up to date with GitHub Cloud");
+            }
+          } else {
+            const created = await createOrPatchGist(gistId, headers);
+            gistId = created.id;
+            if (manual) showToast("Created Secret Gist & synced!");
+          }
+
+          setSyncCfg({ ...cfg, gistId, lastSyncedAt: new Date().toISOString() });
+        } catch (err) {
+          if (lbl) lbl.textContent = `Sync error: ${err.message}`;
+          if (manual) showToast(`Sync failed: ${err.message}`);
+        } finally {
+          isSyncing = false;
+        }
+      }
+
+      async function pushGist(gistId, headers) {
+        return createOrPatchGist(gistId, headers);
+      }
+
+      async function createOrPatchGist(gistId, headers) {
+        if (!state.updatedAt) state.updatedAt = new Date().toISOString();
+        const body = JSON.stringify({
+          description: "AttendX Personal Attendance Sync (Private)",
+          public: false,
+          files: { [SYNC_FILENAME]: { content: JSON.stringify(state, null, 2) } }
+        });
+        const url = gistId ? `https://api.github.com/gists/${gistId}` : "https://api.github.com/gists";
+        const method = gistId ? "PATCH" : "POST";
+        const resp = await fetch(url, { method, headers, body });
+        if (!resp.ok) throw new Error(`Gist save ${resp.status}`);
+        return resp.json();
+      }
+
+      document.getElementById("btn-sync-save").addEventListener("click", () => {
+        const token = document.getElementById("sync-token").value.trim();
+        const gistId = document.getElementById("sync-gist-id").value.trim();
+        const autoSync = document.getElementById("sync-auto").checked;
+        setSyncCfg({ ...getSyncCfg(), token, gistId, autoSync });
+        syncWithGitHubGist(true);
+      });
+      document.getElementById("btn-sync-disconnect").addEventListener("click", () => {
+        document.getElementById("sync-token").value = "";
+        document.getElementById("sync-gist-id").value = "";
+        setSyncCfg({ token: "", gistId: "", autoSync: true, lastSyncedAt: "" });
+        showToast("Disconnected GitHub Cloud Sync");
+      });
 
       async function checkForUpdates(manual = false) {
         try {
@@ -1854,12 +2027,14 @@
         document.getElementById("app-ver-label").textContent = `v${window.AttendXAndroid.getVersionName()}`;
       }
       applyLanguage();
+      renderSyncUi();
       populateMonthFilter();
       syncConfigInputs();
       initEvents();
       handleQrUrlParam();
       renderAll();
       setTimeout(() => checkForUpdates(false), 1500);
+      setTimeout(() => syncWithGitHubGist(false), 1000);
     })();
   </script>
 </body>
