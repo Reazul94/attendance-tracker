@@ -40,7 +40,11 @@ jobs:
           cp mobile-app/build/unsigned.apk mobile-app/build/with_dex.apk
           jar uf mobile-app/build/with_dex.apk -C mobile-app/build/dex classes.dex
           "$BT/zipalign" -p -f 4 mobile-app/build/with_dex.apk mobile-app/build/aligned.apk
-          keytool -genkeypair -v -keystore mobile-app/attendx.keystore -alias attendx -keyalg RSA -keysize 2048 -validity 10000 -storepass attendx123 -keypass attendx123 -dname "CN=AttendX, O=Reazul94, C=BD"
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > mobile-app/attendx.keystore
+          else
+            keytool -genkeypair -v -keystore mobile-app/attendx.keystore -alias attendx -keyalg RSA -keysize 2048 -validity 10000 -storepass attendx123 -keypass attendx123 -dname "CN=AttendX, O=Reazul94, C=BD"
+          fi
           "$BT/apksigner" sign --ks mobile-app/attendx.keystore --ks-key-alias attendx --ks-pass pass:attendx123 --key-pass pass:attendx123 --out dist/AttendX.apk mobile-app/build/aligned.apk
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
