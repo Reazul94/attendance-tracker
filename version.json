@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "2.0.6",
+  "versionCode": 8,
+  "versionName": "2.0.7",
   "apkUrl": "https://github.com/Reazul94/attendance-tracker/releases/latest/download/AttendX.apk",
-  "notes": "Kept GitHub Auto-Sync + added Firebase Easy Cloud Auto-Sync (no GitHub needed for friends)."
+  "notes": "Added Google Sheets (Apps Script) Easy Cloud Auto-Sync for non-GitHub friends."
 }

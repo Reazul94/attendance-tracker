@@ -613,7 +613,7 @@
           </div>
           <div class="card">
             <h3 style="margin:0 0 0.75rem;color:var(--teal);">App Updates</h3>
-            <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 0.75rem;">Installed version: <strong id="app-ver-label" class="tabular">v2.0.6</strong></p>
+            <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 0.75rem;">Installed version: <strong id="app-ver-label" class="tabular">v2.0.7</strong></p>
             <button class="btn btn-primary btn-sm" id="btn-check-updates">Check for Updates</button>
           </div>
           <div class="card" style="grid-column:1 / -1;border-left:4px solid var(--teal);">
@@ -674,14 +674,14 @@
             </details>
           </div>
           <div class="card" style="grid-column:1 / -1;border-left:4px solid #f59e0b;">
-            <h3 style="margin:0 0 0.35rem;color:var(--amber);">Easy Cloud Auto-Sync (No GitHub Needed — For Friends)</h3>
+            <h3 style="margin:0 0 0.35rem;color:var(--amber);">Easy Cloud Auto-Sync (Google Sheets or Firebase — No GitHub Needed)</h3>
             <p style="font-size:0.8rem;color:var(--text-muted);margin:0 0 0.75rem;">
-              For users without GitHub: enter your Admin's Firebase Realtime Database URL and your own personal <strong>Sync Code</strong> to auto-sync across mobile &amp; PC automatically.
+              For users without GitHub: paste your Admin's <strong>Google Apps Script Web App URL</strong> (or Firebase RTDB URL) and your own personal <strong>Sync Code</strong> to auto-sync across mobile &amp; PC.
             </p>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.65rem;margin-bottom:0.75rem;">
               <label style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;">
-                Firebase Database URL
-                <input type="url" id="fb-db-url" class="input" placeholder="https://your-app-default-rtdb.firebaseio.com" />
+                Google Apps Script / Firebase URL
+                <input type="url" id="fb-db-url" class="input" placeholder="https://script.google.com/macros/s/.../exec" />
               </label>
               <label style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;">
                 Personal Sync Code (keep private)
@@ -1969,8 +1969,8 @@
         });
       }
 
-      const APP_VERSION_CODE = 7;
-      const APP_VERSION_NAME = "2.0.6";
+      const APP_VERSION_CODE = 8;
+      const APP_VERSION_NAME = "2.0.7";
       const UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/Reazul94/attendance-tracker/main/version.json";
       const SYNC_KEY = "bd_attendx_sync_v1";
       const SYNC_FILENAME = "attendx-sync.json";
@@ -2140,19 +2140,20 @@
       }
       async function syncWithFirebase(manual = false) {
         const fb = getFbCfg();
-        if (!fb.dbUrl || !fb.syncCode) { if (manual) showToast("Enter Firebase URL and Sync Code"); return; }
+        if (!fb.dbUrl || !fb.syncCode) { if (manual) showToast("Enter Sync URL and Sync Code"); return; }
         if (isFbSyncing) return;
         isFbSyncing = true;
         const lbl = document.getElementById("fb-status-lbl");
         if (lbl) lbl.textContent = "Syncing...";
-        const cleanUrl = fb.dbUrl.replace(/\/+$/, "");
+        const cleanUrl = fb.dbUrl.trim().replace(/\/+$/, "");
         const safeCode = fb.syncCode.replace(/[^a-zA-Z0-9_-]/g, "");
-        const endpoint = `${cleanUrl}/attendx_users/${safeCode}.json`;
+        const isGas = cleanUrl.includes("script.google.com");
+        const endpoint = isGas ? `${cleanUrl}?code=${encodeURIComponent(safeCode)}` : `${cleanUrl}/attendx_users/${safeCode}.json`;
         try {
           const resp = await fetch(endpoint);
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
           const remote = await resp.json();
-          if (remote && typeof remote === "object") {
+          if (remote && typeof remote === "object" && (remote.entries || remote.updatedAt)) {
             const rTime = remote.updatedAt ? Date.parse(remote.updatedAt) : 0;
             const lTime = state.updatedAt ? Date.parse(state.updatedAt) : 0;
             if (rTime > lTime) {
@@ -2160,11 +2161,11 @@
               saveState(true, true); syncConfigInputs(); applyLanguage(); renderAll();
               if (manual) showToast("Pulled latest data from Easy Cloud");
             } else if (lTime > rTime) {
-              await pushFirebase(endpoint);
+              await pushEasyCloud(cleanUrl, safeCode, isGas);
               if (manual) showToast("Pushed local data to Easy Cloud");
             } else if (manual) { showToast("Already up to date"); }
           } else {
-            await pushFirebase(endpoint);
+            await pushEasyCloud(cleanUrl, safeCode, isGas);
             if (manual) showToast("Saved to Easy Cloud!");
           }
           setFbCfg({ ...fb, syncCode: safeCode, lastSyncedAt: new Date().toISOString() });
@@ -2173,10 +2174,15 @@
           if (manual) showToast(`Sync failed: ${err.message}`);
         } finally { isFbSyncing = false; }
       }
-      async function pushFirebase(endpoint) {
+      async function pushEasyCloud(cleanUrl, safeCode, isGas) {
         if (!state.updatedAt) state.updatedAt = new Date().toISOString();
-        const r = await fetch(endpoint, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state) });
-        if (!r.ok) throw new Error(`Save ${r.status}`);
+        if (isGas) {
+          const r = await fetch(cleanUrl, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ code: safeCode, data: state }) });
+          if (!r.ok) throw new Error(`Save ${r.status}`);
+        } else {
+          const r = await fetch(`${cleanUrl}/attendx_users/${safeCode}.json`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state) });
+          if (!r.ok) throw new Error(`Save ${r.status}`);
+        }
       }
       document.getElementById("btn-fb-gen").addEventListener("click", () => {
         const rand = "user_" + Math.random().toString(36).slice(2, 8) + "_" + Math.floor(1000 + Math.random() * 9000);
