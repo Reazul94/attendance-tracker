@@ -275,6 +275,29 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void shareBackupFile(final String fileName, final String content) {
+            runOnUiThread(() -> {
+                try {
+                    File dir = new File(getFilesDir(), "share");
+                    if (!dir.exists()) dir.mkdirs();
+                    File outFile = new File(dir, fileName);
+                    try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                        fos.write(content.getBytes(StandardCharsets.UTF_8));
+                    }
+                    Uri uri = Uri.parse("content://com.reazul94.attendx.apkprovider/" + fileName);
+                    Intent share = new Intent(Intent.ACTION_SEND);
+                    share.setType("application/json");
+                    share.putExtra(Intent.EXTRA_STREAM, uri);
+                    share.putExtra(Intent.EXTRA_SUBJECT, "AttendX Backup");
+                    share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(share, "Save or Share Backup"));
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Share failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void printPage() {
             runOnUiThread(() -> {
                 PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);

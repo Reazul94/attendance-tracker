@@ -1,6 +1,6 @@
 {
-  "versionCode": 5,
-  "versionName": "2.0.4",
+  "versionCode": 6,
+  "versionName": "2.0.5",
   "apkUrl": "https://github.com/Reazul94/attendance-tracker/releases/latest/download/AttendX.apk",
-  "notes": "Added GPS Geofence auto check-in/out for 22.367361, 91.826389 (150m radius)."
+  "notes": "Regular calendar-year tracker (Jan-Dec with Year switcher) + 1-tap Share Backup to WhatsApp/Google Drive."
 }

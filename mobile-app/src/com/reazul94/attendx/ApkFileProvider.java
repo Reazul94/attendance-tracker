@@ -19,7 +19,7 @@ public class ApkFileProvider extends ContentProvider {
 
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
-        File file = resolveFile();
+        File file = resolveFile(uri);
         String[] cols = new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
         MatrixCursor cursor = new MatrixCursor(cols);
         if (file.exists()) {
@@ -30,19 +30,25 @@ public class ApkFileProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
+        String p = uri.getLastPathSegment();
+        if (p != null && p.endsWith(".json")) return "application/json";
         return "application/vnd.android.package-archive";
     }
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        File file = resolveFile();
+        File file = resolveFile(uri);
         if (!file.exists()) {
-            throw new FileNotFoundException("APK not found");
+            throw new FileNotFoundException("File not found");
         }
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
     }
 
-    private File resolveFile() {
+    private File resolveFile(Uri uri) {
+        String seg = uri.getLastPathSegment();
+        if (seg != null && seg.endsWith(".json")) {
+            return new File(new File(getContext().getFilesDir(), "share"), seg);
+        }
         return new File(new File(getContext().getFilesDir(), "updates"), "AttendX.apk");
     }
 

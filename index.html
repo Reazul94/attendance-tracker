@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AttendX – Personal Attendance Tracker (Nov 2026 – Nov 2027)</title>
+  <title>AttendX – Personal Attendance Tracker</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230F766E'/%3E%3Crect x='14' y='16' width='36' height='34' rx='6' fill='none' stroke='%23FFFFFF' stroke-width='4'/%3E%3Cpath d='M14 26h36M23 12v8M41 12v8' stroke='%23FFFFFF' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M24 37l6 6 12-12' fill='none' stroke='%2314B8A6' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <style>
     :root {
@@ -325,7 +325,7 @@
         <button class="hdr-btn sidebar-toggle" id="btn-sidebar-toggle" aria-label="Menu">&#9776;</button>
         <div>
           <h1 data-i18n="appTitle">AttendX – Personal Attendance Tracker</h1>
-          <div class="brand-sub" data-i18n="appSub">13 Nov 2026 – 12 Nov 2027 &bull; Asia/Dhaka</div>
+          <div class="brand-sub" data-i18n="appSub">Regular Attendance &bull; Asia/Dhaka</div>
         </div>
       </div>
       <div class="header-actions">
@@ -370,8 +370,8 @@
         <span data-i18n="navSettings">Settings</span>
       </button>
       <div class="sidebar-footer">
-        <div><strong>AttendX</strong> v2.0</div>
-        <div>13 Nov 2026 – 12 Nov 2027</div>
+        <div><strong>AttendX</strong> v2.0.5</div>
+        <div>Asia/Dhaka</div>
       </div>
     </aside>
 
@@ -395,7 +395,7 @@
         <div class="card today-card" id="today-card-dash"></div>
         <div class="kpi-grid" id="dash-kpi-grid"></div>
         <div class="card">
-          <h3 style="margin:0 0 0.6rem;font-size:0.96rem;" data-i18n="heatmapTitle">Full-Year Attendance Heatmap (Nov 2026 – Nov 2027)</h3>
+          <h3 style="margin:0 0 0.6rem;font-size:0.96rem;" data-i18n="heatmapTitle">Full-Year Attendance Heatmap</h3>
           <div class="chart-box" id="chart-heatmap"></div>
         </div>
       </section>
@@ -416,6 +416,7 @@
         </div>
 
         <div class="filters-bar">
+          <select id="flt-year" class="select tabular" aria-label="Year"></select>
           <select id="flt-month" class="select"><option value="" data-i18n="fltAllMonths">All Months</option></select>
           <select id="flt-daytype" class="select">
             <option value="" data-i18n="fltAllDayTypes">All Day Types</option>
@@ -600,6 +601,7 @@
           <div class="card">
             <h3 style="margin:0 0 0.75rem;color:var(--teal);" data-i18n="setBackup">Backup, Restore &amp; Reset</h3>
             <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+              <button class="btn btn-primary btn-sm" id="btn-share-backup">Share Backup (WhatsApp / Drive)</button>
               <button class="btn btn-sm" id="btn-export-json" data-i18n="btnExportJson">Export JSON</button>
               <button class="btn btn-sm" id="btn-export-csv" data-i18n="btnExportCsv">Export CSV</button>
               <label class="btn btn-sm" for="file-import" style="cursor:pointer;">
@@ -611,7 +613,7 @@
           </div>
           <div class="card">
             <h3 style="margin:0 0 0.75rem;color:var(--teal);">App Updates</h3>
-            <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 0.75rem;">Installed version: <strong id="app-ver-label" class="tabular">v2.0.4</strong></p>
+            <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 0.75rem;">Installed version: <strong id="app-ver-label" class="tabular">v2.0.5</strong></p>
             <button class="btn btn-primary btn-sm" id="btn-check-updates">Check for Updates</button>
           </div>
           <div class="card" style="grid-column:1 / -1;border-left:4px solid var(--teal);">
@@ -788,8 +790,6 @@
       "use strict";
       const STORAGE_KEY = "bd_attendance_tracker_v1";
       const SCHEMA_VERSION = 1;
-      const START_DATE = "2026-11-13";
-      const END_DATE = "2027-11-12";
 
       const MOON_GROUPS = [
         { id: "shab_e_barat", label: "Shab-e-Barat", labelBn: "শবে বরাত" },
@@ -830,21 +830,31 @@
         { id: "h_solidarity_2027", baseDate: "2027-11-07", name: "National Revolution & Solidarity Day", category: "Fixed Govt Holiday", moonGroup: null, enabled: true, custom: false }
       ];
 
-      const PERIODS = [
-        { key: "2026-11", label: "Nov 2026 (13–30)", start: "2026-11-13", end: "2026-11-30" },
-        { key: "2026-12", label: "Dec 2026", start: "2026-12-01", end: "2026-12-31" },
-        { key: "2027-01", label: "Jan 2027", start: "2027-01-01", end: "2027-01-31" },
-        { key: "2027-02", label: "Feb 2027", start: "2027-02-01", end: "2027-02-28" },
-        { key: "2027-03", label: "Mar 2027", start: "2027-03-01", end: "2027-03-31" },
-        { key: "2027-04", label: "Apr 2027", start: "2027-04-01", end: "2027-04-30" },
-        { key: "2027-05", label: "May 2027", start: "2027-05-01", end: "2027-05-31" },
-        { key: "2027-06", label: "Jun 2027", start: "2027-06-01", end: "2027-06-30" },
-        { key: "2027-07", label: "Jul 2027", start: "2027-07-01", end: "2027-07-31" },
-        { key: "2027-08", label: "Aug 2027", start: "2027-08-01", end: "2027-08-31" },
-        { key: "2027-09", label: "Sep 2027", start: "2027-09-01", end: "2027-09-30" },
-        { key: "2027-10", label: "Oct 2027", start: "2027-10-01", end: "2027-10-31" },
-        { key: "2027-11", label: "Nov 2027 (1–12)", start: "2027-11-01", end: "2027-11-12" }
-      ];
+      function getActiveYear() {
+        return Number(state.selectedYear) || Number(getDhakaToday().slice(0, 4));
+      }
+
+      function getPeriodsForYear(y) {
+        return MONTH_NAMES.map((mn, idx) => {
+          const m = idx + 1;
+          const lastDay = new Date(y, m, 0).getDate();
+          const mm = String(m).padStart(2, "0");
+          return {
+            key: `${y}-${mm}`,
+            label: `${mn} ${y}`,
+            start: `${y}-${mm}-01`,
+            end: `${y}-${mm}-${String(lastDay).padStart(2, "0")}`
+          };
+        });
+      }
+
+      function getDatesForYear(y) {
+        const list = [];
+        let cur = `${y}-01-01`;
+        const end = `${y}-12-31`;
+        while (cur <= end) { list.push(cur); cur = addDaysYMD(cur, 1); }
+        return list;
+      }
 
       const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
       const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -860,13 +870,6 @@
       function addDaysYMD(ymd, delta) { const { y, m, d } = parseYMD(ymd); const dt = new Date(y, m - 1, d + delta); return formatYMD(dt.getFullYear(), dt.getMonth() + 1, dt.getDate()); }
       function getDayOfWeek(ymd) { const { y, m, d } = parseYMD(ymd); return new Date(y, m - 1, d).getDay(); }
       function getMonthYearLabel(ymd) { const { y, m } = parseYMD(ymd); return `${MONTH_NAMES[m - 1]}-${y}`; }
-
-      const ALL_DATES = (() => {
-        const list = [];
-        let cur = START_DATE;
-        while (cur <= END_DATE) { list.push(cur); cur = addDaysYMD(cur, 1); }
-        return list;
-      })();
 
       function getDhakaToday() {
         try {
@@ -914,9 +917,13 @@
       }
 
       function createDefaultState() {
+        const curMY = getMonthYearLabel(getDhakaToday());
+        const curYear = Number(getDhakaToday().slice(0, 4));
+        const allM = MONTH_NAMES.map(mn => `${mn}-${curYear}`).filter(m => m !== curMY);
         return {
           schemaVersion: SCHEMA_VERSION,
           updatedAt: "",
+          selectedYear: curYear,
           theme: null,
           lang: "en",
           banglaDigits: false,
@@ -925,7 +932,7 @@
           holidays: JSON.parse(JSON.stringify(DEFAULT_HOLIDAYS)),
           entries: {},
           geofence: { enabled: true, lat: 22.367361, lon: 91.826389, radiusMeters: 150 },
-          collapsedMonths: ["Dec-2026","Jan-2027","Feb-2027","Mar-2027","Apr-2027","May-2027","Jun-2027","Jul-2027","Aug-2027","Sep-2027","Oct-2027","Nov-2027"]
+          collapsedMonths: allM
         };
       }
 
@@ -941,6 +948,7 @@
         return {
           schemaVersion: SCHEMA_VERSION,
           updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
+          selectedYear: Number(parsed.selectedYear) || def.selectedYear,
           theme: parsed.theme === "dark" || parsed.theme === "light" ? parsed.theme : null,
           lang: parsed.lang === "bn" ? "bn" : "en",
           banglaDigits: Boolean(parsed.banglaDigits),
@@ -997,9 +1005,9 @@
 
       const I18N = {
         en: {
-          appTitle: "AttendX – Personal Attendance Tracker", appSub: "13 Nov 2026 – 12 Nov 2027 • Asia/Dhaka",
+          appTitle: "AttendX – Personal Attendance Tracker", appSub: "Regular Attendance • Asia/Dhaka",
           navDashboard: "Dashboard", navDaily: "Daily Log", navHolidays: "Holidays", navReports: "Reports", navQr: "QR Check-In", navGuide: "Guide & Data", navSettings: "Settings",
-          heatmapTitle: "Full-Year Attendance Heatmap (Nov 2026 – Nov 2027)",
+          heatmapTitle: "Full-Year Attendance Heatmap",
           btnUndo: "Undo", btnExportJson: "Export JSON", btnExportCsv: "Export CSV", btnImport: "Import", btnReset: "Reset All Data",
           cfgEntry: "Standard Entry", cfgOut: "Standard Out", cfgGrace: "Grace (min)",
           fltAllMonths: "All Months", fltAllDayTypes: "All Day Types", fltAllStatuses: "All Statuses", fltSearchPh: "Search notes or reason...",
@@ -1017,9 +1025,9 @@
           lightMode: "Light Mode", darkMode: "Dark Mode", todayLabel: "Today", checkInNow: "Check-In Now", checkOutNow: "Check-Out Now", notIn: "Not checked in", notOut: "Not checked out"
         },
         bn: {
-          appTitle: "AttendX – ব্যক্তিগত হাজিরা ট্র্যাকার", appSub: "১৩ নভে ২০২৬ – ১২ নভে ২০২৭ • এশিয়া/ঢাকা",
+          appTitle: "AttendX – ব্যক্তিগত হাজিরা ট্র্যাকার", appSub: "নিয়মিত হাজিরা • এশিয়া/ঢাকা",
           navDashboard: "ড্যাশবোর্ড", navDaily: "দৈনিক লগ", navHolidays: "ছুটির তালিকা", navReports: "রিপোর্ট", navQr: "QR চেক-ইন", navGuide: "নির্দেশিকা ও ডেটা", navSettings: "সেটিংস",
-          heatmapTitle: "পূর্ণ বছরের উপস্থিতি হিটম্যাপ (নভে ২০২৬ – নভে ২০২৭)",
+          heatmapTitle: "পূর্ণ বছরের উপস্থিতি হিটম্যাপ",
           btnUndo: "পূর্বাবস্থায়", btnExportJson: "JSON এক্সপোর্ট", btnExportCsv: "CSV এক্সপোর্ট", btnImport: "ইমপোর্ট", btnReset: "সব রিসেট",
           cfgEntry: "অফিস শুরু", cfgOut: "অফিস শেষ", cfgGrace: "গ্রেস (মি.)",
           fltAllMonths: "সব মাস", fltAllDayTypes: "সব ধরনের দিন", fltAllStatuses: "সব অবস্থা", fltSearchPh: "নোট বা কারণ খুঁজুন...",
@@ -1120,7 +1128,7 @@
 
       function computeAllRows() {
         const holidayMap = getActiveHolidayMap();
-        return ALL_DATES.map(d => computeRow(d, holidayMap));
+        return getDatesForYear(getActiveYear()).map(d => computeRow(d, holidayMap));
       }
 
       function renderTodayCardInto(elId, rows) {
@@ -1164,7 +1172,8 @@
 
       function computeStats(allRows) {
         const today = getDhakaToday();
-        const periodStats = PERIODS.map(p => {
+        const periods = getPeriodsForYear(getActiveYear());
+        const periodStats = periods.map(p => {
           const pRows = allRows.filter(r => r.date >= p.start && r.date <= p.end);
           let weekends = 0, holidays = 0, workingDays = 0, elapsedWorkingDays = 0, present = 0, late = 0, earlyOut = 0, cl = 0, sl = 0, elOther = 0, workSum = 0, workCnt = 0;
           for (const r of pRows) {
@@ -1234,7 +1243,7 @@
         // Pure Inline SVG Calendar Heatmap (53 weeks x 7 days)
         const box = document.getElementById("chart-heatmap");
         const cell = 13, gap = 3, padL = 26, padT = 18;
-        const firstDow = getDayOfWeek(START_DATE);
+        const firstDow = getDayOfWeek(`${getActiveYear()}-01-01`);
         let rects = "";
         allRows.forEach((r, idx) => {
           const offset = idx + firstDow;
@@ -1284,9 +1293,18 @@
         updateEntry(date, { [field]: hhmm }, `Stamped ${field === "entry" ? "Entry" : "Out"}: ${format12Hour(hhmm)}`);
       }
 
+      function populateYearFilter() {
+        const sel = document.getElementById("flt-year");
+        const curY = Number(getDhakaToday().slice(0, 4));
+        const years = [curY - 1, curY, curY + 1, curY + 2];
+        sel.innerHTML = years.map(y => `<option value="${y}">${fmtNum(y)}</option>`).join("");
+        sel.value = String(getActiveYear());
+      }
+
       function populateMonthFilter() {
         const sel = document.getElementById("flt-month"), cur = sel.value;
-        sel.innerHTML = `<option value="">${t("fltAllMonths")}</option>` + PERIODS.map(p => `<option value="${p.key}">${p.label}</option>`).join("");
+        const periods = getPeriodsForYear(getActiveYear());
+        sel.innerHTML = `<option value="">${t("fltAllMonths")}</option>` + periods.map(p => `<option value="${p.key}">${p.label}</option>`).join("");
         sel.value = cur;
       }
 
@@ -1296,8 +1314,9 @@
         const st = document.getElementById("flt-status").value;
         const q = document.getElementById("flt-search").value.trim().toLowerCase();
         const exc = document.getElementById("flt-exceptions").checked;
+        const periods = getPeriodsForYear(getActiveYear());
         return rows.filter(r => {
-          if (m) { const p = PERIODS.find(x => x.key === m); if (p && (r.date < p.start || r.date > p.end)) return false; }
+          if (m) { const p = periods.find(x => x.key === m); if (p && (r.date < p.start || r.date > p.end)) return false; }
           if (dt && r.dayType !== dt) return false;
           if (st) { if (st === "__UNMARKED__") { if (r.dayType !== "Working Day" || r.status !== "") return false; } else if (r.status !== st) return false; }
           if (q && !`${r.reason} ${r.notes} ${r.date}`.toLowerCase().includes(q)) return false;
@@ -1415,12 +1434,11 @@
         document.getElementById("holidays-tbody").innerHTML = sorted.map(h => {
           const offset = h.moonGroup ? (Number(state.offsets[h.moonGroup]) || 0) : 0;
           const finalDate = addDaysYMD(h.baseDate, offset);
-          const outOfRange = finalDate < START_DATE || finalDate > END_DATE;
           return `<tr style="${!h.enabled ? "opacity:0.55;" : ""}">
             <td><input type="checkbox" data-hol-toggle="${h.id}" ${h.enabled ? "checked" : ""} /></td>
             <td><input type="date" class="input tabular" data-hol-date="${h.id}" value="${h.baseDate}" /></td>
             <td class="tabular">${h.moonGroup ? fmtNum(offset > 0 ? `+${offset}` : offset) : "—"}</td>
-            <td class="tabular" style="font-weight:600;">${fmtNum(finalDate)} ${outOfRange ? '<span class="badge badge-amber">Outside range</span>' : ""}</td>
+            <td class="tabular" style="font-weight:600;">${fmtNum(finalDate)}</td>
             <td>${DAY_NAMES[getDayOfWeek(finalDate)]}</td>
             <td style="font-weight:500;">${escapeHtml(h.name)}</td>
             <td><span class="badge ${h.moonGroup ? "badge-teal" : (h.custom ? "badge-blue" : "badge-slate")}">${escapeHtml(h.category)}</span></td>
@@ -1518,32 +1536,32 @@
           <div class="card guide-hero">
             <div>
               <h2 style="margin:0 0 0.5rem;font-size:1.15rem;">AttendX ব্যবহার নির্দেশিকা ও ডেটা সংরক্ষণ</h2>
-              <p style="margin:0 0 0.75rem;font-size:0.88rem;color:var(--text-muted);">১৩ নভে ২০২৬ থেকে ১২ নভে ২০২৭ পর্যন্ত (৩৬৫ দিন) বাংলাদেশের অফিস হাজিরা, ছুটি ও মাসিক সারসংক্ষেপ ট্র্যাক করুন।</p>
-              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;"><span class="badge badge-teal">৩৬৫ দিন</span><span class="badge badge-green">চাঁদ দেখা সমন্বয়</span><span class="badge badge-blue">অফলাইন</span></div>
+              <p style="margin:0 0 0.75rem;font-size:0.88rem;color:var(--text-muted);">আপনার প্রতিদিনের অফিস হাজিরা, ছুটি, GPS জিওফেন্স ও মাসিক সারসংক্ষেপ ট্র্যাক করুন—ইন্টারনেট ছাড়াই সম্পূর্ণ অফলাইনে।</p>
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;"><span class="badge badge-teal">নিয়মিত লগ</span><span class="badge badge-green">চাঁদ দেখা সমন্বয়</span><span class="badge badge-blue">অফলাইন</span></div>
             </div>
             <div class="guide-img-wrap"><img src="./assets/guide-workflow.jpg" alt="Workflow" /></div>
           </div>
           <div class="card storage-box">
-            <h3 style="margin:0 0 0.5rem;color:var(--teal);">আপনার ডেটা কীভাবে সংরক্ষণ করা হয়? (LocalStorage ও ব্যাকআপ)</h3>
+            <h3 style="margin:0 0 0.5rem;color:var(--teal);">আপনার ডেটা কীভাবে সংরক্ষণ করা হয়? (সহজ ব্যাকআপ ও সিঙ্ক)</h3>
             <ul style="margin:0;padding-left:1.2rem;font-size:0.86rem;color:var(--text-muted);">
-              <li>প্রতিটি পরিবর্তন ব্রাউজারের <code>LocalStorage</code> (<code>${STORAGE_KEY}</code>)-এ স্বয়ংক্রিয়ভাবে সেভ হয় (মোট সংরক্ষিত দিন: <strong>${fmtNum(loggedCount)}</strong>)।</li>
-              <li>সতর্কতা: LocalStorage ব্রাউজার ও ডিভাইস-ভিত্তিক। নিয়মিত Settings → <strong>JSON এক্সপোর্ট</strong> দিয়ে ব্যাকআপ রাখুন।</li>
+              <li>প্রতিটি পরিবর্তন আপনার ডিভাইসের <code>LocalStorage</code> (<code>${STORAGE_KEY}</code>)-এ স্বয়ংক্রিয়ভাবে সেভ হয় (মোট সংরক্ষিত দিন: <strong>${fmtNum(loggedCount)}</strong>)।</li>
+              <li><strong>সহজ ব্যাকআপ (GitHub ছাড়াই):</strong> Settings → <strong>Share Backup (WhatsApp / Drive)</strong> বাটনে চাপ দিয়ে এক ক্লিকেই আপনার ব্যাকআপ Google Drive বা WhatsApp-এ সেভ করে রাখতে পারেন।</li>
             </ul>
           </div>
         ` : `
           <div class="card guide-hero">
             <div>
               <h2 style="margin:0 0 0.5rem;font-size:1.15rem;">AttendX Guide &amp; How Your Data Is Saved</h2>
-              <p style="margin:0 0 0.75rem;font-size:0.88rem;color:var(--text-muted);">Track your Bangladesh office attendance from <strong>13 Nov 2026 – 12 Nov 2027</strong> (365 days), 100% offline on GitHub Pages or disk.</p>
-              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;"><span class="badge badge-teal">365-Day Log</span><span class="badge badge-green">Moon-Sighting Sync</span><span class="badge badge-blue">QR Check-In</span></div>
+              <p style="margin:0 0 0.75rem;font-size:0.88rem;color:var(--text-muted);">Track your regular office attendance, leaves, GPS geofencing, QR check-in, and monthly reports—100% offline.</p>
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;"><span class="badge badge-teal">Regular Tracker</span><span class="badge badge-green">Moon-Sighting Sync</span><span class="badge badge-blue">QR &amp; GPS</span></div>
             </div>
             <div class="guide-img-wrap"><img src="./assets/guide-workflow.jpg" alt="Workflow" /></div>
           </div>
           <div class="card storage-box">
-            <h3 style="margin:0 0 0.5rem;color:var(--teal);">How Your Data Is Saved (LocalStorage &amp; Backups)</h3>
+            <h3 style="margin:0 0 0.5rem;color:var(--teal);">How Your Data Is Saved (LocalStorage &amp; Easy Backups)</h3>
             <ul style="margin:0;padding-left:1.2rem;font-size:0.86rem;color:var(--text-muted);">
-              <li>Every edit auto-saves to your browser's <code>LocalStorage</code> (key <code>${STORAGE_KEY}</code>). Logged days saved: <strong>${fmtNum(loggedCount)}</strong>.</li>
-              <li><code>LocalStorage</code> is per-browser and per-device. Use Settings → <strong>Export JSON</strong> regularly to back up or move devices.</li>
+              <li>Every edit auto-saves to your device's <code>LocalStorage</code> (key <code>${STORAGE_KEY}</code>). Logged days saved: <strong>${fmtNum(loggedCount)}</strong>.</li>
+              <li><strong>Easy Backup (No GitHub Needed):</strong> Go to Settings → <strong>Share Backup (WhatsApp / Drive)</strong> to save a backup file to Google Drive or WhatsApp in 1 tap, or use <strong>Export JSON</strong>.</li>
             </ul>
           </div>
         `;
@@ -1675,7 +1693,6 @@
       function executeQrStamp(mode) {
         stopQrCamera(); document.getElementById("modal-qr").classList.remove("open");
         const today = getDhakaToday();
-        if (today < START_DATE || today > END_DATE) { showToast("Outside tracking range"); return; }
         const field = mode === "in" ? "entry" : (mode === "out" ? "out" : (state.entries[today]?.entry ? "out" : "entry"));
         stampNow(today, field);
         if (qrChannel) try { qrChannel.postMessage({ type: "qr_stamped", field }); } catch {}
@@ -1755,11 +1772,21 @@
           saveState(); renderAll();
         }));
 
+        document.getElementById("flt-year").addEventListener("change", (e) => {
+          state.selectedYear = Number(e.target.value);
+          saveState(true);
+          populateMonthFilter();
+          renderAll();
+        });
         ["flt-month", "flt-daytype", "flt-status", "flt-exceptions"].forEach(id => document.getElementById(id).addEventListener("change", () => renderDailyLog(computeAllRows())));
         document.getElementById("flt-search").addEventListener("input", () => renderDailyLog(computeAllRows()));
-        document.getElementById("btn-jump-today").addEventListener("click", jumpToToday);
+        document.getElementById("btn-jump-today").addEventListener("click", () => {
+          const curY = Number(getDhakaToday().slice(0, 4));
+          if (getActiveYear() !== curY) { state.selectedYear = curY; saveState(true); populateYearFilter(); populateMonthFilter(); }
+          jumpToToday();
+        });
         document.getElementById("btn-expand-all").addEventListener("click", () => { state.collapsedMonths = []; saveState(true); renderDailyLog(computeAllRows()); });
-        document.getElementById("btn-collapse-all").addEventListener("click", () => { state.collapsedMonths = Array.from(new Set(ALL_DATES.map(getMonthYearLabel))); saveState(true); renderDailyLog(computeAllRows()); });
+        document.getElementById("btn-collapse-all").addEventListener("click", () => { state.collapsedMonths = Array.from(new Set(getDatesForYear(getActiveYear()).map(getMonthYearLabel))); saveState(true); renderDailyLog(computeAllRows()); });
         document.getElementById("btn-clear-filters").addEventListener("click", () => { ["flt-month","flt-daytype","flt-status","flt-search"].forEach(i => document.getElementById(i).value = ""); document.getElementById("flt-exceptions").checked = false; renderDailyLog(computeAllRows()); });
 
         document.getElementById("chk-select-all").addEventListener("change", (e) => {
@@ -1831,6 +1858,25 @@
           holModal.classList.remove("open"); saveState(true); renderAll();
         });
 
+        document.getElementById("btn-share-backup").addEventListener("click", async () => {
+          const fname = `attendx-backup-${getDhakaToday()}.json`;
+          const jsonStr = JSON.stringify(state, null, 2);
+          if (window.AttendXAndroid && typeof window.AttendXAndroid.shareBackupFile === "function") {
+            window.AttendXAndroid.shareBackupFile(fname, jsonStr);
+            return;
+          }
+          if (navigator.share && navigator.canShare) {
+            try {
+              const file = new File([jsonStr], fname, { type: "application/json" });
+              if (navigator.canShare({ files: [file] })) {
+                await navigator.share({ title: "AttendX Backup", files: [file] });
+                return;
+              }
+            } catch {}
+          }
+          downloadBlob(new Blob([jsonStr], { type: "application/json" }), fname);
+          showToast("Downloaded backup file — share it to Drive or WhatsApp");
+        });
         document.getElementById("btn-export-json").addEventListener("click", () => downloadBlob(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }), `attendx-backup-${getDhakaToday()}.json`));
         document.getElementById("btn-export-csv").addEventListener("click", () => {
           const rows = computeAllRows();
@@ -1898,8 +1944,8 @@
         });
       }
 
-      const APP_VERSION_CODE = 5;
-      const APP_VERSION_NAME = "2.0.4";
+      const APP_VERSION_CODE = 6;
+      const APP_VERSION_NAME = "2.0.5";
       const UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/Reazul94/attendance-tracker/main/version.json";
       const SYNC_KEY = "bd_attendx_sync_v1";
       const SYNC_FILENAME = "attendx-sync.json";
@@ -2252,7 +2298,6 @@
         if (lbl) lbl.textContent = inside ? `Inside office (${distTxt})` : `Outside office (${distTxt})`;
 
         const today = getDhakaToday();
-        if (today < START_DATE || today > END_DATE) return;
         const gs = getGeoState(today);
         const curEntry = state.entries[today];
 
@@ -2332,6 +2377,7 @@
       applyLanguage();
       renderSyncUi();
       renderGeoUi();
+      populateYearFilter();
       populateMonthFilter();
       syncConfigInputs();
       initEvents();
