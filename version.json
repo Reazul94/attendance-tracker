@@ -1,6 +1,6 @@
 {
-  "versionCode": 4,
-  "versionName": "2.0.3",
+  "versionCode": 5,
+  "versionName": "2.0.4",
   "apkUrl": "https://github.com/Reazul94/attendance-tracker/releases/latest/download/AttendX.apk",
-  "notes": "Added live Date/Time in top bar, Round Analog Clock Picker (auto-closes on minute), and mobile sidebar auto-close."
+  "notes": "Added GPS Geofence auto check-in/out for 22.367361, 91.826389 (150m radius)."
 }

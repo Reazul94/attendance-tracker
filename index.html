@@ -611,8 +611,35 @@
           </div>
           <div class="card">
             <h3 style="margin:0 0 0.75rem;color:var(--teal);">App Updates</h3>
-            <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 0.75rem;">Installed version: <strong id="app-ver-label" class="tabular">v2.0.2</strong></p>
+            <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 0.75rem;">Installed version: <strong id="app-ver-label" class="tabular">v2.0.4</strong></p>
             <button class="btn btn-primary btn-sm" id="btn-check-updates">Check for Updates</button>
+          </div>
+          <div class="card" style="grid-column:1 / -1;border-left:4px solid var(--teal);">
+            <h3 style="margin:0 0 0.35rem;color:var(--teal);">Office GPS Geofence (Auto Check-In / Check-Out)</h3>
+            <p style="font-size:0.8rem;color:var(--text-muted);margin:0 0 0.75rem;">
+              Default: <code>22&deg;22'02.5"N 91&deg;49'35.0"E</code> (22.367361, 91.826389). Entering the radius auto-stamps <strong>Entry Time</strong>; leaving it auto-stamps <strong>Out Time</strong>.
+            </p>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.65rem;margin-bottom:0.75rem;">
+              <label style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;">
+                Latitude
+                <input type="number" step="0.000001" id="geo-lat" class="input tabular" />
+              </label>
+              <label style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;">
+                Longitude
+                <input type="number" step="0.000001" id="geo-lon" class="input tabular" />
+              </label>
+              <label style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;">
+                Radius (meters)
+                <input type="number" min="30" max="5000" id="geo-radius" class="input tabular" />
+              </label>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;">
+              <label class="checkbox-pill"><input type="checkbox" id="geo-enabled" checked /> Enable GPS Geofence</label>
+              <button class="btn btn-primary btn-sm" id="btn-geo-save">Save &amp; Watch</button>
+              <button class="btn btn-sm" id="btn-geo-current">Use Current GPS</button>
+              <button class="btn btn-sm" id="btn-geo-check">Check Now</button>
+              <span id="geo-status-lbl" class="tabular" style="font-size:0.78rem;color:var(--text-soft);margin-left:auto;">Waiting for GPS...</span>
+            </div>
           </div>
           <div class="card" style="grid-column:1 / -1;border-left:4px solid var(--teal);">
             <h3 style="margin:0 0 0.35rem;color:var(--teal);">GitHub Cloud Auto-Sync (Mobile &harr; PC via Secret Gist)</h3>
@@ -897,6 +924,7 @@
           offsets: { shab_e_barat: 0, shab_e_qadr: 0, eid_ul_fitr: 0, eid_ul_azha: 0, ashura_milad: 0 },
           holidays: JSON.parse(JSON.stringify(DEFAULT_HOLIDAYS)),
           entries: {},
+          geofence: { enabled: true, lat: 22.367361, lon: 91.826389, radiusMeters: 150 },
           collapsedMonths: ["Dec-2026","Jan-2027","Feb-2027","Mar-2027","Apr-2027","May-2027","Jun-2027","Jul-2027","Aug-2027","Sep-2027","Oct-2027","Nov-2027"]
         };
       }
@@ -924,6 +952,12 @@
           offsets: { ...def.offsets, ...(parsed.offsets || {}) },
           holidays: Array.isArray(parsed.holidays) && parsed.holidays.length ? parsed.holidays : def.holidays,
           entries: parsed.entries && typeof parsed.entries === "object" ? parsed.entries : {},
+          geofence: {
+            enabled: parsed.geofence?.enabled !== false,
+            lat: Number.isFinite(Number(parsed.geofence?.lat)) ? Number(parsed.geofence.lat) : def.geofence.lat,
+            lon: Number.isFinite(Number(parsed.geofence?.lon)) ? Number(parsed.geofence.lon) : def.geofence.lon,
+            radiusMeters: Number.isFinite(Number(parsed.geofence?.radiusMeters)) ? Math.max(30, Number(parsed.geofence.radiusMeters)) : def.geofence.radiusMeters
+          },
           collapsedMonths: Array.isArray(parsed.collapsedMonths) ? parsed.collapsedMonths : def.collapsedMonths
         };
       }
@@ -1864,8 +1898,8 @@
         });
       }
 
-      const APP_VERSION_CODE = 4;
-      const APP_VERSION_NAME = "2.0.3";
+      const APP_VERSION_CODE = 5;
+      const APP_VERSION_NAME = "2.0.4";
       const UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/Reazul94/attendance-tracker/main/version.json";
       const SYNC_KEY = "bd_attendx_sync_v1";
       const SYNC_FILENAME = "attendx-sync.json";
@@ -2174,6 +2208,122 @@
       updateHeaderClock();
       setInterval(updateHeaderClock, 1000);
 
+      // GPS Geofence Auto Check-In / Check-Out
+      const GEO_STATE_KEY = "bd_attendx_geo_state_v1";
+      let geoWatchId = null;
+
+      function haversineMeters(lat1, lon1, lat2, lon2) {
+        const R = 6371000;
+        const toRad = d => d * Math.PI / 180;
+        const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+        return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      function getGeoState(today) {
+        try {
+          const s = JSON.parse(localStorage.getItem(GEO_STATE_KEY) || "null");
+          if (s && s.date === today) return s;
+        } catch {}
+        return { date: today, wasInside: false };
+      }
+
+      function setGeoState(obj) {
+        try { localStorage.setItem(GEO_STATE_KEY, JSON.stringify(obj)); } catch {}
+      }
+
+      function renderGeoUi() {
+        const g = state.geofence || { enabled: true, lat: 22.367361, lon: 91.826389, radiusMeters: 150 };
+        const elLat = document.getElementById("geo-lat"), elLon = document.getElementById("geo-lon"), elRad = document.getElementById("geo-radius"), elEn = document.getElementById("geo-enabled");
+        if (elLat) elLat.value = g.lat;
+        if (elLon) elLon.value = g.lon;
+        if (elRad) elRad.value = g.radiusMeters;
+        if (elEn) elEn.checked = g.enabled !== false;
+      }
+
+      function handleGeoPosition(pos) {
+        const g = state.geofence;
+        if (!g || !g.enabled) return;
+        const dist = Math.round(haversineMeters(pos.coords.latitude, pos.coords.longitude, g.lat, g.lon));
+        const inside = dist <= g.radiusMeters;
+        const outsideHyst = dist > (g.radiusMeters + 25);
+        const lbl = document.getElementById("geo-status-lbl");
+        const distTxt = dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${dist} m`;
+        if (lbl) lbl.textContent = inside ? `Inside office (${distTxt})` : `Outside office (${distTxt})`;
+
+        const today = getDhakaToday();
+        if (today < START_DATE || today > END_DATE) return;
+        const gs = getGeoState(today);
+        const curEntry = state.entries[today];
+
+        if (inside) {
+          if (!gs.wasInside) setGeoState({ date: today, wasInside: true });
+          if (!curEntry || !curEntry.entry) {
+            const hhmm = getDhakaNowHHMM();
+            updateEntry(today, { entry: hhmm }, `Geofence Check-In (${distTxt}): ${format12Hour(hhmm)}`);
+          }
+        } else if (outsideHyst && gs.wasInside) {
+          if (curEntry && curEntry.entry) {
+            const hhmm = getDhakaNowHHMM();
+            setGeoState({ date: today, wasInside: false });
+            updateEntry(today, { out: hhmm }, `Geofence Check-Out (${distTxt}): ${format12Hour(hhmm)}`);
+          }
+        }
+      }
+
+      function startGeofenceWatch() {
+        if (geoWatchId !== null && navigator.geolocation) {
+          navigator.geolocation.clearWatch(geoWatchId);
+          geoWatchId = null;
+        }
+        const lbl = document.getElementById("geo-status-lbl");
+        if (!state.geofence?.enabled) {
+          if (lbl) lbl.textContent = "Geofence disabled";
+          return;
+        }
+        if (!navigator.geolocation) {
+          if (lbl) lbl.textContent = "GPS not supported";
+          return;
+        }
+        geoWatchId = navigator.geolocation.watchPosition(
+          handleGeoPosition,
+          (err) => { if (lbl) lbl.textContent = `GPS: ${err.message}`; },
+          { enableHighAccuracy: true, maximumAge: 15000, timeout: 15000 }
+        );
+      }
+
+      document.getElementById("btn-geo-save").addEventListener("click", () => {
+        pushUndo();
+        state.geofence = {
+          enabled: document.getElementById("geo-enabled").checked,
+          lat: Number(document.getElementById("geo-lat").value) || 22.367361,
+          lon: Number(document.getElementById("geo-lon").value) || 91.826389,
+          radiusMeters: Math.max(30, Number(document.getElementById("geo-radius").value) || 150)
+        };
+        saveState();
+        startGeofenceWatch();
+      });
+      document.getElementById("btn-geo-check").addEventListener("click", () => {
+        if (!navigator.geolocation) return showToast("GPS not supported");
+        navigator.geolocation.getCurrentPosition(
+          (p) => { handleGeoPosition(p); showToast("Checked GPS location"); },
+          (e) => showToast(`GPS error: ${e.message}`),
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
+      });
+      document.getElementById("btn-geo-current").addEventListener("click", () => {
+        if (!navigator.geolocation) return showToast("GPS not supported");
+        navigator.geolocation.getCurrentPosition(
+          (p) => {
+            document.getElementById("geo-lat").value = p.coords.latitude.toFixed(6);
+            document.getElementById("geo-lon").value = p.coords.longitude.toFixed(6);
+            showToast("Filled current GPS coordinates");
+          },
+          (e) => showToast(`GPS error: ${e.message}`),
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
+      });
+
       loadState();
       if (storageFailed) document.getElementById("storage-banner").classList.add("visible");
       if (window.AttendXAndroid && typeof window.AttendXAndroid.getVersionName === "function") {
@@ -2181,11 +2331,13 @@
       }
       applyLanguage();
       renderSyncUi();
+      renderGeoUi();
       populateMonthFilter();
       syncConfigInputs();
       initEvents();
       handleQrUrlParam();
       renderAll();
+      startGeofenceWatch();
       setTimeout(() => checkForUpdates(false), 1500);
       setTimeout(() => syncWithGitHubGist(false), 1000);
     })();
