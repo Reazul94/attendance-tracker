@@ -413,7 +413,7 @@
           <div class="config-group">
             <button class="btn btn-sm" id="btn-undo" disabled data-i18n="btnUndo">Undo</button>
           </div>
-        </div>
+</div>
 
         <div class="filters-bar">
           <select id="flt-year" class="select tabular" aria-label="Year"></select>
@@ -529,7 +529,7 @@
               <tbody id="holidays-tbody"></tbody>
             </table>
           </div>
-        </div>
+</div>
       </section>
 
       <!-- REPORTS -->
@@ -543,7 +543,7 @@
             <button class="btn btn-primary btn-sm" id="btn-download-summary-csv">Download Report (CSV)</button>
             <button class="btn btn-sm" onclick="window.print()" data-i18n="btnPrint">Print / Save PDF</button>
           </div>
-        </div>
+</div>
         <div class="kpi-grid" id="kpi-grid"></div>
         <div class="charts-grid">
           <div class="card">
@@ -554,7 +554,7 @@
             <h3 style="margin:0 0 0.5rem;font-size:0.95rem;" data-i18n="chartHoursTitle">Average Working Hours Trend</h3>
             <div class="chart-box" id="chart-hours"></div>
           </div>
-        </div>
+</div>
         <div class="card" style="padding:0;">
           <div class="table-wrap" style="max-height:none;border:none;">
             <table>
@@ -579,7 +579,7 @@
               <tbody id="summary-tbody"></tbody>
             </table>
           </div>
-        </div>
+</div>
       </section>
 
       <!-- GUIDE -->
@@ -613,7 +613,7 @@
           </div>
           <div class="card">
             <h3 style="margin:0 0 0.75rem;color:var(--teal);">App Updates</h3>
-            <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 0.75rem;">Installed version: <strong id="app-ver-label" class="tabular">v2.0.5</strong></p>
+            <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 0.75rem;">Installed version: <strong id="app-ver-label" class="tabular">v2.0.6</strong></p>
             <button class="btn btn-primary btn-sm" id="btn-check-updates">Check for Updates</button>
           </div>
           <div class="card" style="grid-column:1 / -1;border-left:4px solid var(--teal);">
@@ -672,6 +672,31 @@
                 <li>Paste the token here on your PC and phone (your token stays in your device's LocalStorage only).</li>
               </ol>
             </details>
+          </div>
+          <div class="card" style="grid-column:1 / -1;border-left:4px solid #f59e0b;">
+            <h3 style="margin:0 0 0.35rem;color:var(--amber);">Easy Cloud Auto-Sync (No GitHub Needed — For Friends)</h3>
+            <p style="font-size:0.8rem;color:var(--text-muted);margin:0 0 0.75rem;">
+              For users without GitHub: enter your Admin's Firebase Realtime Database URL and your own personal <strong>Sync Code</strong> to auto-sync across mobile &amp; PC automatically.
+            </p>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.65rem;margin-bottom:0.75rem;">
+              <label style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;">
+                Firebase Database URL
+                <input type="url" id="fb-db-url" class="input" placeholder="https://your-app-default-rtdb.firebaseio.com" />
+              </label>
+              <label style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;">
+                Personal Sync Code (keep private)
+                <div style="display:flex;gap:0.35rem;">
+                  <input type="text" id="fb-sync-code" class="input tabular" style="flex:1;" placeholder="e.g. rahim_8392" />
+                  <button type="button" class="btn btn-xs" id="btn-fb-gen">Generate</button>
+                </div>
+              </label>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;">
+              <label class="checkbox-pill"><input type="checkbox" id="fb-auto" checked /> Auto-sync on open &amp; edit</label>
+              <button class="btn btn-primary btn-sm" id="btn-fb-save">Save &amp; Sync Now</button>
+              <button class="btn btn-sm" id="btn-fb-disconnect">Disconnect</button>
+              <span id="fb-status-lbl" class="tabular" style="font-size:0.78rem;color:var(--text-soft);margin-left:auto;">Not connected</span>
+            </div>
           </div>
         </div>
       </section>
@@ -1944,8 +1969,8 @@
         });
       }
 
-      const APP_VERSION_CODE = 6;
-      const APP_VERSION_NAME = "2.0.5";
+      const APP_VERSION_CODE = 7;
+      const APP_VERSION_NAME = "2.0.6";
       const UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/Reazul94/attendance-tracker/main/version.json";
       const SYNC_KEY = "bd_attendx_sync_v1";
       const SYNC_FILENAME = "attendx-sync.json";
@@ -1982,9 +2007,15 @@
 
       function scheduleAutoSync() {
         const cfg = getSyncCfg();
-        if (!cfg.token || cfg.autoSync === false) return;
+        const fb = getFbCfg();
+        const hasGh = Boolean(cfg.token && cfg.autoSync !== false);
+        const hasFb = Boolean(fb.dbUrl && fb.syncCode && fb.autoSync !== false);
+        if (!hasGh && !hasFb) return;
         clearTimeout(syncTimer);
-        syncTimer = setTimeout(() => syncWithGitHubGist(false), 1800);
+        syncTimer = setTimeout(() => {
+          if (hasGh) syncWithGitHubGist(false);
+          if (hasFb) syncWithFirebase(false);
+        }, 1800);
       }
 
       async function syncWithGitHubGist(manual = false) {
@@ -2086,6 +2117,83 @@
         document.getElementById("sync-gist-id").value = "";
         setSyncCfg({ token: "", gistId: "", autoSync: true, lastSyncedAt: "" });
         showToast("Disconnected GitHub Cloud Sync");
+      });
+
+      // Firebase RTDB Easy Cloud Auto-Sync (No GitHub Needed)
+      const FB_KEY = "bd_attendx_fb_sync_v1";
+      let isFbSyncing = false;
+      function getFbCfg() {
+        try { return JSON.parse(localStorage.getItem(FB_KEY) || "null") || { dbUrl: "", syncCode: "", autoSync: true, lastSyncedAt: "" }; }
+        catch { return { dbUrl: "", syncCode: "", autoSync: true, lastSyncedAt: "" }; }
+      }
+      function setFbCfg(cfg) {
+        try { localStorage.setItem(FB_KEY, JSON.stringify(cfg)); } catch {}
+        renderFbUi();
+      }
+      function renderFbUi() {
+        const fb = getFbCfg();
+        const u = document.getElementById("fb-db-url"), c = document.getElementById("fb-sync-code"), a = document.getElementById("fb-auto"), l = document.getElementById("fb-status-lbl");
+        if (u && !u.value) u.value = fb.dbUrl || "";
+        if (c && !c.value) c.value = fb.syncCode || "";
+        if (a) a.checked = fb.autoSync !== false;
+        if (l) l.textContent = (fb.dbUrl && fb.syncCode) ? (fb.lastSyncedAt ? `Synced: ${new Date(fb.lastSyncedAt).toLocaleString()}` : "Connected") : "Not connected";
+      }
+      async function syncWithFirebase(manual = false) {
+        const fb = getFbCfg();
+        if (!fb.dbUrl || !fb.syncCode) { if (manual) showToast("Enter Firebase URL and Sync Code"); return; }
+        if (isFbSyncing) return;
+        isFbSyncing = true;
+        const lbl = document.getElementById("fb-status-lbl");
+        if (lbl) lbl.textContent = "Syncing...";
+        const cleanUrl = fb.dbUrl.replace(/\/+$/, "");
+        const safeCode = fb.syncCode.replace(/[^a-zA-Z0-9_-]/g, "");
+        const endpoint = `${cleanUrl}/attendx_users/${safeCode}.json`;
+        try {
+          const resp = await fetch(endpoint);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const remote = await resp.json();
+          if (remote && typeof remote === "object") {
+            const rTime = remote.updatedAt ? Date.parse(remote.updatedAt) : 0;
+            const lTime = state.updatedAt ? Date.parse(state.updatedAt) : 0;
+            if (rTime > lTime) {
+              state = mergeStateWithDefaults(remote);
+              saveState(true, true); syncConfigInputs(); applyLanguage(); renderAll();
+              if (manual) showToast("Pulled latest data from Easy Cloud");
+            } else if (lTime > rTime) {
+              await pushFirebase(endpoint);
+              if (manual) showToast("Pushed local data to Easy Cloud");
+            } else if (manual) { showToast("Already up to date"); }
+          } else {
+            await pushFirebase(endpoint);
+            if (manual) showToast("Saved to Easy Cloud!");
+          }
+          setFbCfg({ ...fb, syncCode: safeCode, lastSyncedAt: new Date().toISOString() });
+        } catch (err) {
+          if (lbl) lbl.textContent = `Sync error: ${err.message}`;
+          if (manual) showToast(`Sync failed: ${err.message}`);
+        } finally { isFbSyncing = false; }
+      }
+      async function pushFirebase(endpoint) {
+        if (!state.updatedAt) state.updatedAt = new Date().toISOString();
+        const r = await fetch(endpoint, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state) });
+        if (!r.ok) throw new Error(`Save ${r.status}`);
+      }
+      document.getElementById("btn-fb-gen").addEventListener("click", () => {
+        const rand = "user_" + Math.random().toString(36).slice(2, 8) + "_" + Math.floor(1000 + Math.random() * 9000);
+        document.getElementById("fb-sync-code").value = rand;
+      });
+      document.getElementById("btn-fb-save").addEventListener("click", () => {
+        const dbUrl = document.getElementById("fb-db-url").value.trim();
+        const syncCode = document.getElementById("fb-sync-code").value.trim();
+        const autoSync = document.getElementById("fb-auto").checked;
+        setFbCfg({ ...getFbCfg(), dbUrl, syncCode, autoSync });
+        syncWithFirebase(true);
+      });
+      document.getElementById("btn-fb-disconnect").addEventListener("click", () => {
+        document.getElementById("fb-db-url").value = "";
+        document.getElementById("fb-sync-code").value = "";
+        setFbCfg({ dbUrl: "", syncCode: "", autoSync: true, lastSyncedAt: "" });
+        showToast("Disconnected Easy Cloud Sync");
       });
 
       async function checkForUpdates(manual = false) {
@@ -2376,6 +2484,7 @@
       }
       applyLanguage();
       renderSyncUi();
+      renderFbUi();
       renderGeoUi();
       populateYearFilter();
       populateMonthFilter();
@@ -2385,7 +2494,7 @@
       renderAll();
       startGeofenceWatch();
       setTimeout(() => checkForUpdates(false), 1500);
-      setTimeout(() => syncWithGitHubGist(false), 1000);
+      setTimeout(() => { syncWithGitHubGist(false); syncWithFirebase(false); }, 1000);
     })();
   </script>
 </body>

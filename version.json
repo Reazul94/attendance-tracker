@@ -1,6 +1,6 @@
 {
-  "versionCode": 6,
-  "versionName": "2.0.5",
+  "versionCode": 7,
+  "versionName": "2.0.6",
   "apkUrl": "https://github.com/Reazul94/attendance-tracker/releases/latest/download/AttendX.apk",
-  "notes": "Regular calendar-year tracker (Jan-Dec with Year switcher) + 1-tap Share Backup to WhatsApp/Google Drive."
+  "notes": "Kept GitHub Auto-Sync + added Firebase Easy Cloud Auto-Sync (no GitHub needed for friends)."
 }
